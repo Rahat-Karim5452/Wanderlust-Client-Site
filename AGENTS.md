@@ -10,20 +10,20 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Architecture
 
-- Frontend only: destinations are served by a **separate REST backend**, not this repo. `NEXT_PUBLIC_API_URL` (default `http://127.0.0.1:8000`) must be running for `/`, `/destinations`, and `/destinations/[id]` to show data; otherwise they render an empty/error state.
-- Endpoints in use: `GET /destinations`, `GET /destination/:id`, `POST /add-destination`, `PATCH /destination/:id`, `DELETE /destination/:id`. Detail responses may be `{ destination }` or the bare object (`page.tsx` handles both).
-- Server fetches use `NEXT_PUBLIC_API_URL`; client mutations **hardcode `http://localhost:8000`** in `add-package-form.tsx`, `edit-destination-dialog.tsx`, and `delete-destination-dialog.tsx`. Update all three if the API base changes.
-- Existing routes: `/`, `/destinations`, `/destinations/[id]`, `/add-destination`, `/signup`, `/login`, `/profile`, `/api/auth/[...all]`. The navbar links to `/bookings` and `/admin`, the login page links to `/forgot-password`, and the detail page links to `/booking/[id]` — none of those routes exist yet.
+- Frontend only: destinations and bookings are served by a **separate REST backend**, not this repo. Main destination pages must reach it at `${NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000"}` or they render an empty/error state. `NEXT_PUBLIC_API_URL` is not set in the current `.env`, so the 127.0.0.1 default is what runs locally.
+- Endpoints in use: `GET /destinations`, `GET /destination/:id`, `POST /add-destination`, `PATCH /destination/:id`, `DELETE /destination/:id`, `POST /bookings`, `GET /my-bookings/:email`. Detail responses may be `{ destination }` or the bare object (`src/app/destinations/[id]/page.tsx` handles both).
+- Client mutations **hardcode `http://localhost:8000`** in `add-package-form.tsx`, `edit-destination-dialog.tsx`, `delete-destination-dialog.tsx`, and `booking/BookingCard.tsx`; `my-booking/page.tsx` also hardcodes it for `GET /my-bookings/:email`. Update all of them together if the API base changes.
+- Existing routes: `/`, `/destinations`, `/destinations/[id]`, `/add-destination`, `/my-booking`, `/signup`, `/login`, `/profile`, `/api/auth/[...all]`. `/my-booking` redirects guests to `/login` and lists `GET /my-bookings/:email`; the backend has no cancellation endpoint, so the card's Cancel action is UI-only. The login form links to `/forgot-password`, which does not exist.
 - Next 16 route params are async: type them as `Promise<{ id: string }>` and `await params` (see `src/app/destinations/[id]/page.tsx`).
 
 ## Commands
 
 - Use npm only (`package-lock.json` is the lockfile).
-- `npm run dev` / `npm run build` / `npm run start` wrap Next 16 with Turbopack. `next build` type-checks but does **not** run ESLint — run lint separately.
+- `npm run dev` / `npm run build` / `npm run start` use Next.js 16.4.6 with Turbopack. `next build` type-checks but does **not** run ESLint — run lint separately.
 - `npm run lint` = flat-config ESLint over the repo; `npm run typecheck` = `tsc --noEmit`; `npm run format` rewrites only `**/*.{ts,tsx}` with Prettier (no semicolons, double quotes, LF, 80 cols) plus Tailwind class sorting for `cn`/`cva`.
 - No tests, test runner, or CI workflow is checked in. lint + typecheck + build are the available checks.
-- Baseline `npm run lint` exits 1 on vendored code: `react-hooks/set-state-in-effect` in `src/components/ui/carousel.tsx` and `src/hooks/use-mobile.ts`. Treat those two as pre-existing. It also reports 3 unused-variable warnings in `src/components/destinations/edit-destination-dialog.tsx` (real code — clean these up when touching that file).
-- Build succeeds without the backend, but logs `DYNAMIC_SERVER_USAGE` from the `cache: "no-store"` destination fetches during prerender. That is expected, not a failure.
+- Baseline `npm run lint` exits 1 on vendored code: `react-hooks/set-state-in-effect` in `src/components/ui/carousel.tsx` and `src/hooks/use-mobile.ts`. Treat those as pre-existing. It also reports unused-variable warnings in `src/app/destinations/[id]/page.tsx` and `src/components/destinations/edit-destination-dialog.tsx`; clean those up when touching the files.
+- Build succeeds without the backend, but logs `DYNAMIC_SERVER_USAGE` from the `cache: "no-store"` fetches used by `/` and `/destinations` during prerender. That is expected, not a failure.
 
 ## Structure and conventions
 
@@ -34,7 +34,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - `cn` comes from the `cn` npm package, re-exported by `src/lib/utils.ts`. UI files import `cn` from `"cn"`; app components import `@/lib/utils`. Don't add a local clsx/tailwind-merge implementation.
 - Theme: client-side `next-themes` with class-based dark mode and a global `d` hotkey (ignored while typing); `suppressHydrationWarning` on `<html>` is intentional.
 - Styling: Tailwind v4 via `@tailwindcss/postcss`, no `tailwind.config.*`. Tokens in `src/app/globals.css` include `brand` (`#15a1bf`), `ink` (`#0c0b0b`), and `banner-muted` (`#edfcff`); prefer `text-brand` / `bg-brand` etc. Merriweather is applied as a className on `<html>` in `layout.tsx`.
-- Shared data helpers: `src/lib/destinations.ts` normalizes `price` (`string | number`) and formats it; `src/lib/packages.ts` holds the add-package form categories and validation; the `Destination` shape is in `src/types/destination.ts`.
+- Shared data helpers: `src/lib/destinations.ts` normalizes/formats `Destination.price` (`string | number`); `src/lib/packages.ts` holds the add-package categories, validation, and a separate form-string `formatPrice` — don't mix the two. The `Destination` shape is in `src/types/destination.ts`.
 
 ## Auth
 

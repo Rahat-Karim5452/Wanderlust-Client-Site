@@ -16,7 +16,6 @@ const primaryLinks = [
   { label: "Destinations", href: "/destinations" },
   { label: "Add-Destination", href: "/add-destination" },
   { label: "My Bookings", href: "/my-booking" },
-  { label: "Admin", href: "/admin" },
 ]
 
 const accountLinks = [

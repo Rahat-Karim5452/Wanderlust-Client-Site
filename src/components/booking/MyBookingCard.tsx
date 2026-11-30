@@ -1,7 +1,9 @@
 "use client"
 
+import { useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import {
   CalendarDays,
   CircleCheck,
@@ -31,6 +33,8 @@ export type Booking = {
   travellers?: number
   status?: string
 }
+
+const API_URL = "http://localhost:8000"
 
 const statusConfig = {
   confirmed: {
@@ -72,6 +76,8 @@ function getBookingReference(booking: Booking) {
 }
 
 export function MyBookingCard({ booking }: { booking: Booking }) {
+  const router = useRouter()
+  const [isCancelling, setIsCancelling] = useState(false)
   const status = getStatus(booking.status)
   const statusDetails = statusConfig[status]
   const StatusIcon = statusDetails.icon
@@ -79,9 +85,29 @@ export function MyBookingCard({ booking }: { booking: Booking }) {
     ? (formatDeparture(booking.departure) ?? booking.departure)
     : "—"
 
-  function handleCancel() {
-    // The REST API does not expose a cancellation endpoint yet.
-    toast.info("Cancellation isn't available yet. Please contact support.")
+  const handleCancel = async () => {
+    if (isCancelling) return
+
+    setIsCancelling(true)
+
+    try {
+      const res = await fetch(`${API_URL}/my-bookings/${booking._id}`, {
+        method: "DELETE",
+      })
+      const result = await res.json().catch(() => null)
+
+      if (!res.ok) {
+        toast.error(result?.error ?? "Could not cancel this booking.")
+        return
+      }
+
+      toast.success("Booking cancelled")
+      router.refresh()
+    } catch {
+      toast.error("Could not cancel this booking. Please try again.")
+    } finally {
+      setIsCancelling(false)
+    }
   }
 
   return (
@@ -158,11 +184,13 @@ export function MyBookingCard({ booking }: { booking: Booking }) {
                 type="button"
                 variant="outline"
                 onClick={handleCancel}
+                disabled={isCancelling}
+                aria-busy={isCancelling}
                 aria-label={`Cancel booking for ${booking.name}`}
-                className="h-10 rounded-lg border-red-200 bg-white px-4 text-sm font-medium text-red-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600"
+                className="h-10 rounded-lg border-red-200 bg-white px-4 text-sm font-medium text-red-500 hover:border-red-300 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Trash2 className="size-4" aria-hidden="true" />
-                Cancel
+                {isCancelling ? "Cancelling..." : "Cancel"}
               </Button>
             ) : null}
 

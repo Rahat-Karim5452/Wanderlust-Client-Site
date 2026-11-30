@@ -1,7 +1,7 @@
 "use client"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { authClient } from "@/lib/auth-client"
-import { formatPrice } from "@/lib/destinations"
+import { formatPrice, getPriceNumber } from "@/lib/destinations"
 import { Destination } from "@/types/destination"
 import {
   ArrowRight,
@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { Button } from "@base-ui/react"
+import { toast } from "sonner"
 
 const MIN_TRAVELLERS = 1
 const MAX_TRAVELLERS = 20
@@ -31,40 +32,112 @@ const BookingCard = ({ destination }: { destination: Destination }) => {
   } = destination
 
   const [travellers, setTravellers] = useState(MIN_TRAVELLERS)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isBooked, setIsBooked] = useState(false)
 
   //   user datar jnno:
   const { data: session } = authClient.useSession()
   const user = session?.user
 
+  const alreadyBooked = Boolean(user) && isBooked
+
+  useEffect(() => {
+    const email = user?.email
+    if (!email) return
+
+    let ignore = false
+
+    async function checkExistingBooking(userEmail: string) {
+      try {
+        const res = await fetch(
+          `http://localhost:8000/my-bookings/${encodeURIComponent(userEmail)}`
+        )
+
+        if (!res.ok) return
+
+        const bookings: unknown = await res.json()
+        if (ignore || !Array.isArray(bookings)) return
+
+        setIsBooked(
+          bookings.some(
+            (booking: { destinationId?: string }) =>
+              booking.destinationId === _id
+          )
+        )
+      } catch {
+        // Ignore this check; POST /bookings still rejects duplicates.
+      }
+    }
+
+    void checkExistingBooking(email)
+
+    return () => {
+      ignore = true
+    }
+  }, [user?.email, _id])
+
   // Handle the Booking:
   const handleBooking = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const data = {
-      username: user?.name,
-      email: user?.email,
-      image: user?.image,
-      destinationId: _id,
-      name,
-      country,
-      category,
-      price,
-      duration,
-      departure,
-      imageUrl,
-      description,
-      travellers,
-      totalPrice: Number(price) * travellers,
-      bookingDate: new Date(),
+
+    if (!user) {
+      toast.error("Please sign in to book this destination.")
+      return
     }
-    const res = await fetch("http://localhost:8000/bookings", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(data),
-    })
-    const result = await res.json()
-    console.log(result)
+
+    if (isSubmitting || alreadyBooked) return
+
+    setIsSubmitting(true)
+
+    try {
+      const data = {
+        username: user.name,
+        email: user.email,
+        image: user.image,
+        destinationId: _id,
+        name,
+        country,
+        category,
+        price,
+        duration,
+        departure,
+        imageUrl,
+        description,
+        travellers,
+        totalPrice: getPriceNumber(price) * travellers,
+        bookingDate: new Date(),
+      }
+
+      const res = await fetch("http://localhost:8000/bookings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(data),
+      })
+
+      const result = await res.json().catch(() => null)
+
+      if (res.status === 409) {
+        setIsBooked(true)
+        toast.error(
+          result?.error ?? "You have already booked this destination."
+        )
+        return
+      }
+
+      if (!res.ok) {
+        toast.error(result?.error ?? "Could not complete your booking.")
+        return
+      }
+
+      setIsBooked(true)
+      toast.success("Booking confirmed. You can view it in My Bookings.")
+    } catch {
+      toast.error("Could not complete your booking. Please try again.")
+    } finally {
+      setIsSubmitting(false)
+    }
   }
   return (
     <aside className="lg:sticky lg:top-8">
@@ -165,14 +238,29 @@ const BookingCard = ({ destination }: { destination: Destination }) => {
 
           {/* Booking Actions */}
           <div className="border-t border-black/5 p-6">
-            <Button
-              type="submit"
-
-              className="group flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-[0_12px_25px_-12px_rgba(21,161,191,0.8)] transition-all hover:-translate-y-0.5 hover:bg-[#1290ab]"
-            >
-              Book Now
-              <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
-            </Button>
+            {alreadyBooked ? (
+              <Link
+                href="/my-booking"
+                className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white shadow-[0_12px_25px_-12px_rgba(5,150,105,0.7)] transition-all hover:-translate-y-0.5 hover:bg-emerald-700"
+              >
+                <Check className="size-4" aria-hidden="true" />
+                View My Booking
+                <ArrowRight
+                  className="size-4 transition-transform group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </Link>
+            ) : (
+              <Button
+                type="submit"
+                disabled={isSubmitting}
+                aria-busy={isSubmitting}
+                className="group flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white shadow-[0_12px_25px_-12px_rgba(21,161,191,0.8)] transition-all hover:-translate-y-0.5 hover:bg-[#1290ab] disabled:cursor-not-allowed disabled:opacity-70 disabled:hover:translate-y-0"
+              >
+                {isSubmitting ? "Booking..." : "Book Now"}
+                <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+              </Button>
+            )}
 
             <Link
               href="/destinations"
